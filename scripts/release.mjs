@@ -177,8 +177,19 @@ if (process.argv.includes('--pack') && failures.length === 0) {
   try {
     const inputs = ['dist', 'package.json', 'README.md', 'UPGRADING.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'cordis.patch.yml']
       .filter((p) => existsSync(join(ROOT, p)))
-    // --force-local 是双保险：即使路径里出现冒号也按本地文件处理
-    execFileSync('tar', ['--force-local', '-czf', archive, ...inputs], { cwd: ROOT, stdio: 'pipe' })
+    // 关于 --force-local：
+    //   它是 **GNU tar 专有**选项（作用：让带冒号的 Windows 路径被当作本地文件）。
+    //   但我们的输入全是相对路径，本来就不会有冒号；
+    //   而 Windows 自带的 tar 是 bsdtar，遇到这个选项会直接报
+    //     tar: Option --force-local is not supported
+    //   于是发布在没装 GNU tar 的机器上静默失败（2026-11-30 实机踩到）。
+    // 做法：先按 GNU 的方式打包；不支持就退回不带该选项（相对路径下等价）。
+    const tarArgs = ['--force-local', '-czf', archive, ...inputs]
+    try {
+      execFileSync('tar', tarArgs, { cwd: ROOT, stdio: 'pipe' })
+    } catch {
+      execFileSync('tar', ['-czf', archive, ...inputs], { cwd: ROOT, stdio: 'pipe' })
+    }
     manifest.archive = { path: archive.replace(/\\/g, '/'), bytes: statSync(join(ROOT, archive)).size }
     writeFileSync(outPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
     if (!process.argv.includes('--json')) {
