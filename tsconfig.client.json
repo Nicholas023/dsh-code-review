@@ -12,6 +12,6 @@
     "types": [],
     "noEmit": true
   },
-  "include": ["src/client/**/*.ts", "src/client/**/*.tsx", "src/settings/fields.ts"],
-  "exclude": ["node_modules", "dist", "test"]
+  "include": ["src/client/**/*.ts", "src/client/**/*.tsx", "src/settings/fields.ts", "test/client/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
 }

@@ -28,13 +28,14 @@ import { normalizeConfig } from '../config/schema.js'
 import { writeCachedCredential } from '../store/credential-cache.js'
 import { configFilePath, legacyConfigFilePath, resolveDshRoot } from '../store/paths.js'
 import { parseReviewCommand } from './command-args.js'
+import { validateReviewToolArgs, validateSetConfigToolArgs, validateStatusToolArgs } from './tool-args.js'
 import { registerWebApi } from './webapi.js'
 import { resolveCredentialFromHost } from './credentials.js'
 import { listTasks, readTask, requestCancellation } from '../store/task-store.js'
 import { settingsConfig, CONFIG_FIELDS, configObject } from '../settings/schema.js'
 import { presentSubmitted, presentTask, presentTaskList } from './present.js'
 import { ensureKernel } from './process.js'
-import { submitReview, type ReviewArgs } from './submit.js'
+import { submitReview, validateReviewArgs, type ReviewArgs } from './submit.js'
 import {
   planConfigPatch,
   presentSetConfigResult,
@@ -172,6 +173,13 @@ export async function doSubmit(
 ): Promise<{ ok: boolean; text: string; taskId: string | null }> {
   const dshRoot = resolveDshRoot()
 
+  // 先做无副作用的语义预检：被拒绝的调用不得写入凭据缓存、任务卡，也不得拉起内核。
+  const preflight = validateReviewArgs(args, { cwdHint })
+  if (!preflight.ok) {
+    const hint = preflight.error.nextAction === undefined ? '' : '\n\n建议：' + preflight.error.nextAction
+    return { ok: false, text: '❌ ' + preflight.error.message + hint, taskId: null }
+  }
+
   // 先把凭据送到内核够得着的地方（失败只告警，不阻断提交）
   const credentialWarning = await forwardCredential(ctx, config, dshRoot)
 
@@ -277,11 +285,16 @@ function createReviewTool(ctx: Ctx, config: ReturnType<typeof normalizeConfig>['
       render: (_args: unknown, value: { text?: string }) => [{ type: 'text', text: value?.text ?? String(value) }],
     },
     isConcurrencySafe: () => true,
-    async execute(args: ReviewArgs, exec: { session?: { id?: string; header?: { cwd?: string } } }) {
-      const session = exec?.session
+    async execute(input: unknown, exec: { agent?: { session?: { id?: string; header?: { cwd?: string } } } }) {
+      // DSH 0.3.0 的 raw ToolDefinition 不会在进入 execute 前校验参数，这里先按声明的 JSON Schema 拒绝错型。
+      const checked = validateReviewToolArgs(input)
+      if (!checked.ok) return { ok: false, text: '❌ 参数不合法：' + checked.error }
+      // DSH 0.3.0: ToolRunContext no longer carries `session`; the live Agent
+      // exposes it as `exec.agent.session` (id + header.cwd).
+      const session = exec?.agent?.session
       const cwdHint = session?.header?.cwd
       const sessionId = typeof session?.id === 'string' ? session.id : null
-      const r = await doSubmit(args ?? {}, ctx, cwdHint, sessionId, config)
+      const r = await doSubmit(checked.value, ctx, cwdHint, sessionId, config)
       return r.taskId === null ? { ok: r.ok, text: r.text } : { ok: r.ok, text: r.text, task_id: r.taskId }
     },
   }
@@ -313,12 +326,10 @@ function createSetConfigTool(ctx: Ctx) {
       render: (_args: unknown, value: { text?: string }) => [{ type: 'text', text: value?.text ?? String(value) }],
     },
     isConcurrencySafe: () => false,
-    async execute(args: { patch?: Record<string, unknown> }) {
-      const patch = args?.patch
-      if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
-        return { ok: false, text: '❌ patch 必须是对象，形如 { "review.model": "deepseek-flash" }' }
-      }
-      const plan = planConfigPatch(patch as Record<string, unknown>)
+    async execute(input: unknown) {
+      const checked = validateSetConfigToolArgs(input)
+      if (!checked.ok) return { ok: false, text: '❌ 参数不合法：' + checked.error }
+      const plan = planConfigPatch(checked.value.patch)
       const editor = configEditorOf(ctx)
       if (editor === null) {
         // 没有 configEditor 时不假装成功：写不进去就说写不进去
@@ -355,11 +366,13 @@ function createStatusTool() {
       render: (_args: unknown, value: { text?: string }) => [{ type: 'text', text: value?.text ?? String(value) }],
     },
     isConcurrencySafe: () => true,
-    async execute(args: { task_id?: string; cancel?: boolean }) {
-      if (args?.cancel === true) {
-        return { ok: true, text: cancelPayload(args?.task_id) }
+    async execute(input: unknown) {
+      const checked = validateStatusToolArgs(input)
+      if (!checked.ok) return { ok: false, text: '❌ 参数不合法：' + checked.error }
+      if (checked.value.cancel === true) {
+        return { ok: true, text: cancelPayload(checked.value.task_id) }
       }
-      return { ok: true, text: statusPayload(args?.task_id) }
+      return { ok: true, text: statusPayload(checked.value.task_id) }
     },
   }
 }

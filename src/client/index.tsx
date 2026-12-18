@@ -23,6 +23,7 @@
  */
 
 import { CodeReviewPanel } from './panel.js'
+import { CodeReviewPanelIcon } from './icon.js'
 import { CodeReviewSettings } from './page.js'
 import type { ClientContext, PluginConfigViewProps } from './types.js'
 
@@ -74,13 +75,13 @@ export function apply(ctx: ClientContext): () => void {
 
   try {
     // ── 侧栏入口 ──
-    // 宿主 sidebar 读 'sidebar.panellist' 的 { id, order, label } 生成左侧栏行；
-    // 点击时调用 layout.selectPanel(id)，主区再按这个 id 渲染 'main' 槽。
-    // 两处 id 必须一致，否则点进去是空白。
+    // DSH 0.3.0：sidebar 自己拥有行按钮并从注册项解析 label，本插件只提供图标。
+    // 组件收到 { size, active } 并直接返回 <svg>；同一个 id 寻址 main 槽，
+    // 点击时由宿主的 layout.selectPanel(id) 切换主区，两处 id 必须一致。
     ctx.slots.inject(SIDEBAR_SLOT, () => {
       const drop = ctx.slots.register(
         { name: SIDEBAR_SLOT, id: PANEL_ID, order: 60, label: '代码审查' },
-        () => null,
+        CodeReviewPanelIcon,
       )
       return drop
     })

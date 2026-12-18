@@ -63,11 +63,18 @@ function strArray(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())
 }
 
+/** 语义预检的结果：合法时给出将要写入任务卡的 scope，不产生任何副作用。 */
+export type ReviewArgsValidation =
+  | { readonly ok: true; readonly scope: TaskScope }
+  | { readonly ok: false; readonly error: KernelError }
+
 /**
- * 校验并创建任务卡。
- * @returns 成功带 taskId；失败带结构化错误（不抛异常，便于工具层直接回显）
+ * 校验评审参数并构造任务范围（纯函数，不写任务卡、不解析凭据、不拉内核）。
+ *
+ * 工具入口在把凭据转发到内核缓存之前先调用它；`submitReview` 在写任务卡前再走同一份校验，
+ * 保证「被拒绝的调用不产生副作用」与「受理后的参数」来自同一条真源。
  */
-export function submitReview(args: ReviewArgs, deps: SubmitDeps): SubmitResult {
+export function validateReviewArgs(args: ReviewArgs, deps: { readonly cwdHint?: string | undefined }): ReviewArgsValidation {
   // ① repo_path：绝对路径，或者用调用方 cwd 兜底
   const rawRepo = str(args.repo_path)
   const repoPath = rawRepo ?? deps.cwdHint ?? null
@@ -125,17 +132,30 @@ export function submitReview(args: ReviewArgs, deps: SubmitDeps): SubmitResult {
     }
   }
 
-  const scope: TaskScope = {
-    repoPath,
-    command: mode === 'scan' ? 'scan' : 'review',
-    mode: mode === 'scan' ? null : mode,
-    baseRef: mode === 'branch' ? baseRef : null,
-    headRef: mode === 'branch' ? headRef : null,
-    commit: mode === 'commit' ? commit : null,
-    focus: str(args.focus),
-    excludePaths: strArray(args.exclude_paths),
-    pendingPaths: strArray(args.pending_paths),
+  return {
+    ok: true,
+    scope: {
+      repoPath,
+      command: mode === 'scan' ? 'scan' : 'review',
+      mode: mode === 'scan' ? null : mode,
+      baseRef: mode === 'branch' ? baseRef : null,
+      headRef: mode === 'branch' ? headRef : null,
+      commit: mode === 'commit' ? commit : null,
+      focus: str(args.focus),
+      excludePaths: strArray(args.exclude_paths),
+      pendingPaths: strArray(args.pending_paths),
+    },
   }
+}
+
+/**
+ * 校验并创建任务卡。
+ * @returns 成功带 taskId；失败带结构化错误（不抛异常，便于工具层直接回显）
+ */
+export function submitReview(args: ReviewArgs, deps: SubmitDeps): SubmitResult {
+  const validated = validateReviewArgs(args, { cwdHint: deps.cwdHint })
+  if (!validated.ok) return validated
+  const scope = validated.scope
 
   // ④ 写任务卡（配置拍快照，之后改设置不影响本次）
   const taskId = deps.newId()

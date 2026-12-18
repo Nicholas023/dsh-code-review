@@ -33,7 +33,8 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  // 只检查新写的 TypeScript 源码
+  // 只检查内核侧 TypeScript 源码与测试；浏览器 TSX 及客户端测试由 tsconfig.client.json（含 DOM 库）检查。
+  // React 19 的事件 target 类型更严格，在无 DOM 的 Node 配置下编译客户端组件会产生假错误。
   "include": ["src/**/*.ts", "test/**/*.ts"],
-  "exclude": ["node_modules", "dist", "engine", "src/**/*.js"]
+  "exclude": ["node_modules", "dist", "engine", "src/**/*.js", "src/client/**", "test/client/**"]
 }

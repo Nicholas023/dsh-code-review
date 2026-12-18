@@ -168,6 +168,8 @@ export function registerWebApi(
       kind: 'exact'
       path: string
       handler: (req: unknown, res: unknown) => void
+      /** DSH 0.2.2-rc.2+ 默认 required；本接口涉及任务与报告，显式要求已认证 Peer。 */
+      auth?: 'anonymous' | 'required' | 'deny'
     }) => () => void
   },
   logger?: { warn?: (m: string) => void },
@@ -178,6 +180,8 @@ export function registerWebApi(
     disposers.push(webServer.register({
       kind: 'exact',
       path: API_PREFIX + '/progress',
+      // 仅同源已登录页面可读；浏览器 fetch 自动携带同一来源的准入 Cookie。
+      auth: 'required',
       handler: (_req: unknown, res: any) => {
         try {
           res.setHeader?.('content-type', 'application/json')
@@ -196,6 +200,7 @@ export function registerWebApi(
     disposers.push(webServer.register({
       kind: 'exact',
       path: API_PREFIX + '/cancel',
+      auth: 'required',
       handler: (req: any, res: any) => {
         res.setHeader?.('content-type', 'application/json')
         // 只接受 POST：GET 不应该有副作用
@@ -232,6 +237,7 @@ export function registerWebApi(
     disposers.push(webServer.register({
       kind: 'exact',
       path: API_PREFIX + '/report',
+      auth: 'required',
       handler: (req: any, res: any) => {
         res.setHeader?.('content-type', 'application/json')
         try {

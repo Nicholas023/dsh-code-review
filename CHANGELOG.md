@@ -2,6 +2,53 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-18
+
+**DeepSeek Harness 0.3.0 适配版（官方对照源码与运行基线：`0.3.0-rc.2`）。**
+
+### Changed（宿主与构建）
+
+- **兼容声明**：`engines.dsh` 从 `>=0.2.0-rc.2 <0.3.0` 迁移到 `^0.3.0-rc.2`；0.3.0-rc.2 是适配下限，
+  继续覆盖 0.3.x 补丁版，不再接受 0.2.x。插件版本随之升至 0.3.0。
+- **Node 运行时**：`engines.node` 对齐宿主的 `^24.22.3 || >=26.13.1`（由 DSH 0.2.3-alpha.1 的安全基线引入），CI
+  固定 Node.js 24.22.3。
+- **React 19 Client 运行时**：`react` / `react-dom` 升到 `^19.3.1`，`@types/react` `~19.3.2`、`@types/react-dom` `~19.3.0`；
+  `react`、`react-dom` 仍是可选 peer，浏览器产物继续把 React 交给宿主共享模块表提供，不内置 React 18 副本。
+- **Client 构建依赖显式化**：构建脚本直接使用的 `esbuild` 从传递依赖提升为显式 devDependency（`^0.28.2`），
+  并用配套的 React 19 类型重新生成客户端经典脚本 bundle；本插件只用行内样式，无额外 CSS 资源需要 `meta` 描述。
+- **Client 启动分类**：移除 `dsh.client.immediately`。0.3.0 的 `immediately` 只供提前供给模块的基础设施包；普通功能插件改走默认 application batch，由 `inject: ['slots']` 等待宿主服务。
+
+### Fixed（0.3.0 破坏面迁移）
+
+- **工具执行上下文（关键）**：DSH 0.3.0 的 `ToolRunContext` 不再有 `exec.session`，Agent 的会话挂在
+  `exec.agent.session`。`code_review` 改为从后者读取会话 id 与 `header.cwd`，恢复「省略 `repo_path` 时用会话工作目录兜底」
+  以及任务卡 `requestor.sessionId` 的写入；回归测试同时确认旧形状不会被误用。
+- **WebServer 认证**：0.2.2-rc.2 起 HTTP 路由默认要求认证。进度、取消、报告三个路由继续采用 `kind: 'exact'`，
+  并显式声明 `auth: 'required'`，不会在升级中退化为匿名接口；浏览器端同源 `fetch` 继续携带准入 Cookie。
+- **侧栏入口**：0.3.0 的 `sidebar.panellist` 已改为「侧栏拥有行按钮与可见文字，注册项提供图标组件」，
+  并传入 `{ size, active }`。原 `() => null` 占位改为直接返回 `<svg>` 的代码审查图标，不再依赖缺失的图标视图；
+  `id` 仍同时寻址 `main` 槽，`label` 字符串与 `order` 仍符合新版契约。
+- **设置摘要视图（Fixed）**：0.3.0 渲染 `plugins.row.config` 的 `summary` 时不传 `form`，旧实现却从 `form.state.value` 读端点，必然误报「未配置端点」。`summary` 改为不读取配置快照的静态摘要；回归测试以 React 19 SSR 分别覆盖无 `form` 的 `summary` 与 `page` 各状态。
+- **客户端兼容类型**：`PluginConfigViewProps` 对齐 0.3.0（只含 `view` 与 `form`，移除已不存在的 `t`），
+  `SlotsService.register` 接受不同 props 形状的组件（配置页 `PluginConfigViewProps`、图标 `{ size, active }`），
+  并允许 locale-aware 的 `label`。`ConfigFormSnapshot` 的 `status/value/base/user/revision/writable` 改为必有成员；`SettingsPathOp` 改为 `set` 带 `value`、`unset` 不带 `value` 的判别联合。配置表单沿用 `state + mutate` 与 `{ op, path[], value }` 语义，与 0.3.0 实际实现一致。
+- **客户端冒烟脚本（Fixed）**：0.1.x 遗留的 `scripts/client-bundle-smoke.mjs` 已重写为检查当前构建产物（`__ModuleLoader__.load`、真实 React 19 渲染、三个真实 slot），并接入 `npm run smoke:client` / `verify` / `release:check`，避免旧契约的假验证。
+- **raw ToolDefinition 入参校验（Fixed）**：0.3.0 只对 `defineTool()` 自动做入参校验；本插件以 raw 定义注册，新增 `src/plugin/tool-args.ts` 在三个 `execute` 入口先按声明的 JSON Schema 拒绝非对象根、错型字段、非法 `mode` 枚举与非字符串数组项，并拒绝非对象 `patch` 后再触碰任务簿、`configEditor` 或取消逻辑；调用被判非法时返回规范值 `{ ok: false, text }`，错误预览遇到 BigInt/循环引用也不抛异常。
+- **被拒调用零副作用（Fixed）**：从 `submitReview` 拆出纯语义预检 `validateReviewArgs`；`code_review`/`/review` 在转发凭据缓存、写任务卡、拉内核之前先拒绝相对 `repo_path`、缺 commit SHA、模式冲突等错误，被拒调用不落任何凭据或任务状态；测试用可解析的假凭据验证拒绝时缓存为空、受理后才写入。
+
+### Verification
+
+- 以官方 `deepseek-harness-dsh-v0.3.0-rc.2` 源码核对 Tools、Commands、ConfigEditor、Credentials、WebServer、
+  Client Modules/Slots/Sidebar/Plugin Manager/Settings 的实现。
+- 用打包的运行中 DSH `0.3.0-rc.2` 在隔离 profile 中实际加载构建产物，观察 `tools/change` 列表注册
+  `code_review`、`code_review_status`、`code_review_set_config`；未改动真实用户 profile。
+- `npm run verify`：内核与客户端类型检查 + 构建 + `npm run smoke:client` + 全量测试全部通过（46 个测试文件 / 558 个测试）。新增回归覆盖 0.3.0 的 Host 注册/工具上下文、raw 工具入口入参校验与拒绝零副作用、Web 路由认证、配置摘要无 `form`、侧栏图标与客户端真实 bundle 加载。
+
+### Not covered
+
+- 未连接真实模型端点执行一次完整评审（无凭据；模型端到端由既有的本地假端点测试覆盖）；未验证桌面/网页实际视觉样式。
+- 配置面板的真实浏览器交互（保存/拒绝并发修改）未在本轮用运行中 GUI 点击验证，仅按 0.3.0 源码契约核对并保留原逻辑测试。
+
 ## [0.2.0] - 2026-11-04
 
 **重写版本：自研 Node/TypeScript 审查内核替换 Go/OCR 引擎。**

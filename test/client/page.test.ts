@@ -178,6 +178,9 @@ describe('数字文本 → 数字（保存时解析）', () => {
     // 用户把 0.02 改成 0.03：应产生一条 op
     const ops = draftToOps({ 'budget.cacheReadPricePerMTok': 0.03 }, { budget: { cacheReadPricePerMTok: 0.02 } })
     expect(ops).toHaveLength(1)
-    expect(ops[0]!.value).toBe(0.03)
+    const op = ops[0]!
+    expect(op.op).toBe('set')
+    // 0.3.0 的 op 是判别联合：先收窄到 set，再读必带的 value。
+    if (op.op === 'set') expect(op.value).toBe(0.03)
   })
 })

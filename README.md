@@ -5,6 +5,10 @@
 
 > 0.2.0 是重写版本：不再依赖 Go 引擎与外部二进制，改为自研 Node/TypeScript 内核。
 > 升级前的实现归档在 `archive/0.1.3-go-engine` 标签。
+>
+> **0.3.0 适配 DeepSeek Harness 0.3.0（验证基线 `0.3.0-rc.2`）**：
+> 宿主与内核要求 Node.js `^24.22.3 || >=26.13.1`，浏览器端运行在 React 19.3 上；
+> 不再支持 DSH 0.2.x。DSH 0.2.x 用户升级方式见 [UPGRADING.md](./UPGRADING.md)。
 
 ---
 
@@ -49,6 +53,8 @@ npm run bench   # 本地估算两种模式的量级差异
 ---
 
 ## 安装
+
+环境要求：DSH `^0.3.0-rc.2`（从 `0.3.0-rc.2` 到 0.3.x，不含 0.4），Node.js `^24.22.3 || >=26.13.1`。
 
 ```bash
 npm install
@@ -121,8 +127,9 @@ npm run build
 
 ```bash
 npm run typecheck   # 类型检查
-npm run test        # 491 个测试
+npm run test        # 558 个测试
 npm run build       # 构建到 dist/
+npm run smoke:client # 客户端 bundle 冒烟（React 19 + DSH 0.3.0 slot 契约，需先 build）
 npm run bench       # token 基准（不联网）
 ```
 

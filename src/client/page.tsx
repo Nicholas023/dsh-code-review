@@ -21,7 +21,6 @@ import {
   draftToOps,
   parseNumberDraft,
   snapshotToDraft,
-  valueAt,
   type Control,
 } from './logic.js'
 import type { PluginConfigViewProps } from './types.js'
@@ -48,6 +47,7 @@ const inputStyle = {
  * 页面组件。
  *
  * view=summary 时只给一行摘要（插件列表里那一行）；view=page 时给完整表单。
+ * DSH 0.3.0 只在 page 视图注入 form：summary 不读取 props.form，摘要必须是静态文本。
  */
 export function CodeReviewSettings(props: PluginConfigViewProps) {
   const form = props.form
@@ -72,11 +72,10 @@ export function CodeReviewSettings(props: PluginConfigViewProps) {
   }, [revision, status, dirty, controls, value])
 
   // ── 摘要视图（插件列表里那一行的小字）──
+  // 0.3.0 渲染 summary 时不传 form（renderSlot(..., { view: 'summary' })），不能依赖配置快照，
+  // 否则永远显示「未配置端点」，与真实配置相反。这里返回中性说明。
   if (props.view === 'summary') {
-    const endpoint = valueAt(value, 'review.endpoint')
-    const model = valueAt(value, 'review.model')
-    if (typeof endpoint !== 'string' || endpoint === '') return <span>未配置端点</span>
-    return <span>{String(model ?? '?')} @ {endpoint}</span>
+    return <span>代码审查配置（模型、预算与报告）</span>
   }
 
   // ── 不可用：宿主没把命名空间给到客户端 ──

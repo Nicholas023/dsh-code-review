@@ -17,6 +17,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apply, SET_CONFIG_TOOL_NAME, STATUS_TOOL_NAME, TOOL_NAME, name as pluginName } from '../../src/plugin/index.js'
+import { readCachedCredential } from '../../src/store/credential-cache.js'
+import { listTasks, readTask } from '../../src/store/task-store.js'
 
 const roots: string[] = []
 let savedHome: string | undefined
@@ -132,7 +134,7 @@ describe('工具可调用', () => {
     const { ctx, tools } = makeCtx()
     const dispose = apply(ctx as never)
     const review = tools.find((t) => t.name === TOOL_NAME)!
-    const out = (await review.execute!({}, { session: undefined })) as { ok: boolean; text: string }
+    const out = (await review.execute!({}, { agent: undefined })) as { ok: boolean; text: string }
     expect(out.ok).toBe(false)
     expect(out.text).toContain('repo_path')
     dispose()
@@ -145,6 +147,33 @@ describe('工具可调用', () => {
     const out = (await review.execute!({ repo_path: ABS_REPO }, {})) as { ok: boolean; task_id?: string }
     expect(out.ok).toBe(true)
     expect(typeof out.task_id).toBe('string')
+    dispose()
+  })
+
+  it('0.3.0：从 exec.agent.session 读取会话 id 与 cwd，并写入任务卡', async () => {
+    const { ctx, tools } = makeCtx()
+    const dispose = apply(ctx as never)
+    const review = tools.find((t) => t.name === TOOL_NAME)!
+    // repo_path 省略，必须由 agent.session.header.cwd 兜底；旧版 exec.session 不再被读取。
+    const out = (await review.execute!({}, {
+      agent: { session: { id: 'session-030', header: { cwd: ABS_REPO } } },
+    })) as { ok: boolean; task_id?: string }
+    expect(out.ok).toBe(true)
+    expect(typeof out.task_id).toBe('string')
+    const card = readTask(out.task_id!)
+    expect(card?.requestor).toEqual({ sessionId: 'session-030' })
+    expect(card?.scope.repoPath.replace(/\\/g, '/')).toBe(ABS_REPO)
+    dispose()
+  })
+
+  it('0.3.0：只用旧版 exec.session 时不会误用（缺少 agent 与 repo_path 应报可操作错误）', async () => {
+    const { ctx, tools } = makeCtx()
+    const dispose = apply(ctx as never)
+    const review = tools.find((t) => t.name === TOOL_NAME)!
+    const legacyExec = { session: { id: 'old-session', header: { cwd: ABS_REPO } } }
+    const out = (await review.execute!({}, legacyExec)) as { ok: boolean; text: string }
+    expect(out.ok).toBe(false)
+    expect(out.text).toContain('repo_path')
     dispose()
   })
 
@@ -200,6 +229,99 @@ describe('工具可调用', () => {
     const setCfg = tools.find((t) => t.name === SET_CONFIG_TOOL_NAME)!
     const out = (await setCfg.execute!({ patch: 'not-an-object' })) as { ok: boolean }
     expect(out.ok).toBe(false)
+    dispose()
+  })
+
+  it('0.3.0：raw code_review 在写任务前拒绝错型与非法 mode（即使有可兜底的 cwd）', async () => {
+    const { ctx, tools } = makeCtx()
+    const dispose = apply(ctx as never)
+    const review = tools.find((t) => t.name === TOOL_NAME)!
+    const exec = { agent: { session: { id: 'session-030', header: { cwd: ABS_REPO } } } }
+    const invalid: Array<[unknown, string]> = [
+      ['not-an-object', 'JSON 对象'],
+      [null, 'JSON 对象'],
+      [[], 'JSON 对象'],
+      [{ repo_path: 123 }, 'repo_path'],
+      [{ repo_path: ABS_REPO, mode: 'bogus' }, 'mode'],
+      [{ repo_path: ABS_REPO, mode: '' }, 'mode'],
+      [{ repo_path: ABS_REPO, mode: 123 }, 'mode'],
+      [{ repo_path: ABS_REPO, exclude_paths: 'src/a.ts' }, 'exclude_paths'],
+      [{ repo_path: ABS_REPO, pending_paths: ['ok', 42] }, 'pending_paths[1]'],
+      [{ repo_path: ABS_REPO, focus: false }, 'focus'],
+    ]
+    for (const [input, field] of invalid) {
+      const out = (await review.execute!(input, exec)) as { ok: boolean; text: string }
+      expect(out.ok, JSON.stringify(input)).toBe(false)
+      expect(out.text).toContain('参数不合法')
+      expect(out.text).toContain(field)
+    }
+    // 拒绝发生在入口：没有任何任务卡被写入，cwd 不会被错误地当成合法 repo 兜底。
+    expect(listTasks(process.env.DSH_HOME!, 20)).toEqual([])
+    dispose()
+  })
+
+  it('0.3.0：语义被拒绝的 code_review 在转发凭据/拉内核之前返回，不写缓存也不写任务', async () => {
+    const { ctx, tools } = makeCtx()
+    const originalGet = ctx.get
+    const credentialValue = 'unit-test-placeholder-secret'
+    // 模拟宿主 credentials 服务能解析到值；若顺序错误，forwardCredential 会把明文写入内核缓存。
+    ;(ctx as unknown as { get: (name: string) => unknown }).get = (name: string) =>
+      name === 'credentials' ? { resolve: async () => ({ value: credentialValue }) } : originalGet(name)
+    const dispose = apply(ctx as never, { review: { credentialRef: 'UNIT_TEST_REVIEW_KEY' } })
+    const review = tools.find((t) => t.name === TOOL_NAME)!
+    const dshRoot = process.env.DSH_HOME!
+    const invalid = [
+      { repo_path: 'relative/not-absolute' },
+      { repo_path: ABS_REPO, mode: 'commit' },
+      { repo_path: ABS_REPO, mode: 'scan', base_ref: 'main' },
+      { repo_path: ABS_REPO, mode: 'uncommitted', commit: 'abc123' },
+    ]
+    for (const input of invalid) {
+      const out = (await review.execute!(input, {})) as { ok: boolean; text: string }
+      expect(out.ok, JSON.stringify(input)).toBe(false)
+      expect(out.text).toContain('❌')
+      expect(readCachedCredential(dshRoot, 'UNIT_TEST_REVIEW_KEY')).toBeNull()
+      expect(listTasks(dshRoot, 20)).toEqual([])
+    }
+    // 正向对照：语义合法后才转发凭据并受理任务。
+    const accepted = (await review.execute!({ repo_path: ABS_REPO }, {})) as { ok: boolean; task_id?: string }
+    expect(accepted.ok).toBe(true)
+    expect(typeof accepted.task_id).toBe('string')
+    expect(readCachedCredential(dshRoot, 'UNIT_TEST_REVIEW_KEY')).toBe(credentialValue)
+    expect(listTasks(dshRoot, 20)).toHaveLength(1)
+    dispose()
+  })
+
+  it('0.3.0：raw code_review_status 拒绝非字符串 task_id 与非布尔 cancel', async () => {
+    const { ctx, tools } = makeCtx()
+    const dispose = apply(ctx as never)
+    const status = tools.find((t) => t.name === STATUS_TOOL_NAME)!
+    const invalid: Array<[unknown, string]> = [
+      [null, 'JSON 对象'],
+      [{ task_id: 42 }, 'task_id'],
+      [{ task_id: null }, 'task_id'],
+      [{ cancel: 'yes' }, 'cancel'],
+      [{ cancel: 1 }, 'cancel'],
+    ]
+    for (const [input, field] of invalid) {
+      const out = (await status.execute!(input)) as { ok: boolean; text: string }
+      expect(out.ok, JSON.stringify(input)).toBe(false)
+      expect(out.text).toContain('参数不合法')
+      expect(out.text).toContain(field)
+    }
+    dispose()
+  })
+
+  it('0.3.0：raw code_review_set_config 在触碰 configEditor 前拒绝非对象 patch', async () => {
+    const { ctx, tools, written } = makeCtx()
+    const dispose = apply(ctx as never)
+    const setCfg = tools.find((t) => t.name === SET_CONFIG_TOOL_NAME)!
+    for (const input of [null, 'bad', [], {}, { patch: null }, { patch: [] }, { patch: 'not-an-object' }]) {
+      const out = (await setCfg.execute!(input)) as { ok: boolean; text: string }
+      expect(out.ok, JSON.stringify(input)).toBe(false)
+      expect(out.text).toContain('参数不合法')
+    }
+    expect(written).toEqual([])
     dispose()
   })
 })
