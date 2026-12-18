@@ -66,7 +66,7 @@ npm run build
 
 > **npm 上没有本包。** `dsh-code-review` 这个名字已被他人占用（v0.1.2），
 > 所以 `npm i dsh-code-review` / `pnpm add dsh-code-review` 装到的是别人的东西。
-> 请用 GitHub Release 的 tar.gz 或本地目录安装。
+> 请用 GitHub Release 的 tar.gz 或本地目录安装。发行归档采用 npm/pnpm 标准的顶层 `package/` 结构，可直接作为本地 tarball 安装；不要手工把 `dist/` 下的子目录移到包根。
 
 > **从 0.1.x 升级？不支持。** 0.2.0 是重写版本（引擎、配置真源都换了），
 > 请卸载后重新安装并重填设置，详见 [UPGRADING.md](./UPGRADING.md)。

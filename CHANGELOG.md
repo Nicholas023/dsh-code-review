@@ -36,6 +36,8 @@
 - **raw ToolDefinition 入参校验（Fixed）**：0.3.0 只对 `defineTool()` 自动做入参校验；本插件以 raw 定义注册，新增 `src/plugin/tool-args.ts` 在三个 `execute` 入口先按声明的 JSON Schema 拒绝非对象根、错型字段、非法 `mode` 枚举与非字符串数组项，并拒绝非对象 `patch` 后再触碰任务簿、`configEditor` 或取消逻辑；调用被判非法时返回规范值 `{ ok: false, text }`，错误预览遇到 BigInt/循环引用也不抛异常。
 - **被拒调用零副作用（Fixed）**：从 `submitReview` 拆出纯语义预检 `validateReviewArgs`；`code_review`/`/review` 在转发凭据缓存、写任务卡、拉内核之前先拒绝相对 `repo_path`、缺 commit SHA、模式冲突等错误，被拒调用不落任何凭据或任务状态；测试用可解析的假凭据验证拒绝时缓存为空、受理后才写入。
 
+- **发行包目录结构（Fixed）**：`scripts/release.mjs --pack` 改用 `npm pack` 生成标准 npm/pnpm tarball（顶层 `package/`），不再把 `dist/` 内容直接放在归档根。修复 `pnpm` 从 `file:*.tar.gz` 安装时剥掉 `dist` 层、导致 main 指向的 `dist/plugin/index.js` 不存在并报 `ModuleNotFoundError` 的问题；归档名称仍为 `dsh-code-review-0.2.1.tar.gz`。
+
 ### Verification
 
 - 以官方 `deepseek-harness-dsh-v0.3.0-rc.2` 源码核对 Tools、Commands、ConfigEditor、Credentials、WebServer、

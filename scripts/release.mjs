@@ -6,7 +6,7 @@
  * release.mjs —— 发布前的机械校验与产物清单。
  *
  * 它不负责「发到 GitHub」，只负责回答一个问题：
- *   **现在这个 worktree，能不能打包成别人能装的 0.2.0？**
+ *   **现在这个 worktree，能不能打包成别人能安装的 npm/pnpm tarball？**
  *
  * 检查项（对应实施计划 19.3 的门禁）：
  *   1. 工作区干净（没有未提交改动混进产物）
@@ -22,7 +22,7 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -167,33 +167,32 @@ writeFileSync(outPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
 
 // ── 7. 打包（--pack 时）──
 //
-// 用系统 tar：这是唯一能保证「解压后权限与目录结构不变」的方案，
-// 也比手写 zip 容器可靠。打包只是把 dist + 元数据装进一个文件，
-// 不做任何转换 —— 发布产物必须与 manifest 记录的哈希完全一致。
+// 通过 npm pack 打包：生成标准 npm tarball（顶层 package/），可被 pnpm 以 file:*.tar.gz 安装。
+// 归档内是 dist + 元数据，不额外转换构建产物；manifest 记录的内容与归档内文件一致。
 if (process.argv.includes('--pack') && failures.length === 0) {
-  // 用相对路径：GNU tar 会把带冒号的 Windows 绝对路径（D:\…）当成「远程主机:路径」。
+  // 用 npm pack 生成 npm/pnpm 可安装的 tarball：归档顶层必须是 package/。
+  // 不能直接 tar dist/... 放在根：pnpm 从 file:*.tar.gz 安装时按 npm tarball 规范剥掉第一段目录，
+  // dist/plugin/index.js 会变成 node_modules/dsh-code-review/plugin/index.js，与 package.json 的
+  // main=dist/plugin/index.js 不一致，宿主随即报 ModuleNotFoundError。
   const archiveName = 'dsh-code-review-' + String(manifest.version) + '.tar.gz'
   const archive = join('release', archiveName)
+  const archiveAbs = join(ROOT, archive)
+  const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
   try {
-    const inputs = ['dist', 'package.json', 'README.md', 'UPGRADING.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'cordis.patch.yml']
-      .filter((p) => existsSync(join(ROOT, p)))
-    // 关于 --force-local：
-    //   它是 **GNU tar 专有**选项（作用：让带冒号的 Windows 路径被当作本地文件）。
-    //   但我们的输入全是相对路径，本来就不会有冒号；
-    //   而 Windows 自带的 tar 是 bsdtar，遇到这个选项会直接报
-    //     tar: Option --force-local is not supported
-    //   于是发布在没装 GNU tar 的机器上静默失败（2026-11-30 实机踩到）。
-    // 做法：先按 GNU 的方式打包；不支持就退回不带该选项（相对路径下等价）。
-    const tarArgs = ['--force-local', '-czf', archive, ...inputs]
-    try {
-      execFileSync('tar', tarArgs, { cwd: ROOT, stdio: 'pipe' })
-    } catch {
-      execFileSync('tar', ['-czf', archive, ...inputs], { cwd: ROOT, stdio: 'pipe' })
-    }
-    manifest.archive = { path: archive.replace(/\\/g, '/'), bytes: statSync(join(ROOT, archive)).size }
+    if (!existsSync(npmCli)) throw new Error('找不到 npm CLI（请用 npm run release:check，或设置 npm_execpath）')
+    rmSync(archiveAbs, { force: true })
+    const npmArgs = [npmCli, 'pack', '--json', '--ignore-scripts', '--pack-destination', join(ROOT, 'release')]
+    const packed = execFileSync(process.execPath, npmArgs, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const parsed = JSON.parse(packed)
+    const info = Array.isArray(parsed) ? parsed[0] : parsed
+    if (!info || typeof info.filename !== 'string') throw new Error('npm pack 未返回产物文件名')
+    const packedAbs = join(ROOT, 'release', info.filename)
+    if (packedAbs !== archiveAbs) renameSync(packedAbs, archiveAbs)
+    if (!existsSync(archiveAbs)) throw new Error('打包后的归档不存在：' + archive)
+    manifest.archive = { path: archive.replace(/\\/g, '/'), bytes: statSync(archiveAbs).size }
     writeFileSync(outPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
     if (!process.argv.includes('--json')) {
-      console.log('归档：' + archive + '（' + (statSync(join(ROOT, archive)).size / 1024).toFixed(1) + ' KB）')
+      console.log('归档：' + archive + '（' + (statSync(archiveAbs).size / 1024).toFixed(1) + ' KB，npm/pnpm 兼容 package/ 顶层）')
     }
   } catch (error) {
     failures.push('打包失败：' + String(error.message ?? error))
