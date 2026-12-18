@@ -2,14 +2,14 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [0.3.0] - 2026-12-18
+## [0.2.1] - 2026-12-18
 
-**DeepSeek Harness 0.3.0 适配版（官方对照源码与运行基线：`0.3.0-rc.2`）。**
+**插件 0.2.1：DeepSeek Harness 0.3.0 适配版（官方对照源码与运行基线：`0.3.0-rc.2`）。**
 
 ### Changed（宿主与构建）
 
 - **兼容声明**：`engines.dsh` 从 `>=0.2.0-rc.2 <0.3.0` 迁移到 `^0.3.0-rc.2`；0.3.0-rc.2 是适配下限，
-  继续覆盖 0.3.x 补丁版，不再接受 0.2.x。插件版本随之升至 0.3.0。
+  继续覆盖 0.3.x 补丁版，不再接受 0.2.x。本次发布把插件版本从 0.2.0 升至 0.2.1（适配的 DSH 版本为 0.3.0）。
 - **Node 运行时**：`engines.node` 对齐宿主的 `^24.22.3 || >=26.13.1`（由 DSH 0.2.3-alpha.1 的安全基线引入），CI
   固定 Node.js 24.22.3。
 - **React 19 Client 运行时**：`react` / `react-dom` 升到 `^19.3.1`，`@types/react` `~19.3.2`、`@types/react-dom` `~19.3.0`；

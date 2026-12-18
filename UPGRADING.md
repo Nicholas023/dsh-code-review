@@ -1,6 +1,6 @@
-# 从 DSH 0.2.x 升级到 DSH 0.3.0（插件 0.3.0）
+# 从 DSH 0.2.x 升级到 DSH 0.3.0（插件 0.2.1）
 
-**从插件 0.3.0 起只支持 DSH `^0.3.0-rc.2` 与 React 19.3；不再支持 DSH 0.2.x。**
+**从插件 0.2.1 起只支持 DSH `^0.3.0-rc.2` 与 React 19.3；不再支持 DSH 0.2.x。**
 
 本次不是架构/配置重写：分区配置键、任务簿位置（`~/.dsh/dsh-code-review/`）、报告格式与历史任务读取方式均保持不变。
 
@@ -9,9 +9,9 @@
 1. **检查宿主**：DSH 需为 `0.3.0-rc.2` 或更高 `0.3.x`（如升级到 `0.3.0` 正式版）；Node.js 需为 `^24.22.3 || >=26.13.1`。运行 `dsh --version` 与 `node --version` 核对。
 2. **卸载旧的 0.2.x 插件目录**：这是跨 DSH 主版本的适配版，旧版声明的 `engines.dsh` 不接受 0.3.x，
    浏览器端也仍按 React 18 构建。请从 profile 的 `node_modules` 移除旧安装，或使用插件页卸载。
-3. **安装 0.3.0**：在插件源码目录执行 `npm ci && npm run build`，再把构建后的目录重新安装为本地插件；
+3. **安装 0.2.1**：在插件源码目录执行 `npm ci && npm run build`，再把构建后的目录重新安装为本地插件；
    重启 DSH（或让插件管理器重新组合 profile）。
-4. **刷新页面**：DSH 0.3.0 的 Client 运行在 React 19.3 上；确认加载的是 0.3.0 的新 bundle，而非浏览器缓存的旧 bundle。
+4. **刷新页面**：DSH 0.3.0 的 Client 运行在 React 19.3 上；确认加载的是 0.2.1 的新 bundle，而非浏览器缓存的旧 bundle。
 5. **核对功能**：插件页应出现「代码审查」行；会话工具列表应包含 `code_review` / `code_review_status` / `code_review_set_config`；
    `/review` 命令、左侧栏「代码审查」图标、插件配置页和工作目录兜底应正常工作。已填的 profile 配置无需重填。
 
@@ -23,7 +23,7 @@
 
 ## 本轮 0.3.0 适配的破坏面
 
-| 面 | DSH 0.2.x | DSH 0.3.0 | 插件 0.3.0 的处理 |
+| 面 | DSH 0.2.x | DSH 0.3.0 | 插件 0.2.1 的处理 |
 |---|---|---|---|
 | 工具执行上下文 | `exec.session` | `exec.agent.session` | `code_review` 读取新位置，保留会话 cwd 兜底与 requestor |
 | WebServer 鉴权 | 路由可匿名 | 默认 `auth: 'required'` | 三个接口显式 required，同源浏览器 fetch 带 Cookie |

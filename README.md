@@ -6,7 +6,7 @@
 > 0.2.0 是重写版本：不再依赖 Go 引擎与外部二进制，改为自研 Node/TypeScript 内核。
 > 升级前的实现归档在 `archive/0.1.3-go-engine` 标签。
 >
-> **0.3.0 适配 DeepSeek Harness 0.3.0（验证基线 `0.3.0-rc.2`）**：
+> **插件 0.2.1 适配 DeepSeek Harness 0.3.0（验证基线 `0.3.0-rc.2`）**：
 > 宿主与内核要求 Node.js `^24.22.3 || >=26.13.1`，浏览器端运行在 React 19.3 上；
 > 不再支持 DSH 0.2.x。DSH 0.2.x 用户升级方式见 [UPGRADING.md](./UPGRADING.md)。
 

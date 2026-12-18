@@ -1,7 +1,7 @@
 {
   "name": "dsh-code-review",
-  "version": "0.3.0",
-  "description": "智能代码审查插件（0.3.0，适配 DSH 0.3.0）：把自研 Node/TypeScript 审查内核接入 DSH —— 对仓库 diff / 全仓扫描执行安全脱敏、找 bug、冗余与无关代码三个固定视角的评审，产出 Markdown + JSON 双报告。内核独立进程运行、PTC 模式（模型写程序调用只读工具）、主/子 agent 分层，token 开销可解释。",
+  "version": "0.2.1",
+  "description": "智能代码审查插件（0.2.1，适配 DSH 0.3.0）：把自研 Node/TypeScript 审查内核接入 DSH —— 对仓库 diff / 全仓扫描执行安全脱敏、找 bug、冗余与无关代码三个固定视角的评审，产出 Markdown + JSON 双报告。内核独立进程运行、PTC 模式（模型写程序调用只读工具）、主/子 agent 分层，token 开销可解释。",
   "type": "module",
   "main": "dist/plugin/index.js",
   "exports": {
